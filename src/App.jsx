@@ -1,6 +1,5 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { recipeVideoMap, buildYoutubeEmbedUrl, normalizeYoutubeUrl } from "./data/recipeVideoMap";
 
 export function normalizeRecipeSteps(steps = []) {
   return steps.map((step, index) => {
@@ -24,13 +23,7 @@ export function normalizeRecipeSteps(steps = []) {
   });
 }
 
-export function getYoutubeVideoId(videoUrl = "") {
-  if (!videoUrl) return "";
-  const match = videoUrl.match(/(?:v=|\/embed\/|\/shorts\/|youtu\.be\/)([A-Za-z0-9_-]{8,12})/);
-  return match ? match[1] : "";
-}
-
-// --- 食譜資料庫 (招牌菜已配置可嵌入之示範影片與分段秒數，其餘食譜亦完全相容支援) ---
+// --- 食譜資料庫 ---
 const recipesByFish = {
   "吳郭魚": [
     {
@@ -2086,8 +2079,6 @@ export default function App() {
   const [activeRecipe, setActiveRecipe] = useState(null);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [showBrandStory, setShowBrandStory] = useState(false);
-  const [isStepLocked, setIsStepLocked] = useState(false);
-  const [isVideoLoading, setIsVideoLoading] = useState(false);
 
   // --- 手機掃碼 O2O 核心：網址參數自動鎖定海鮮 ---
   useEffect(() => {
@@ -2163,55 +2154,20 @@ export default function App() {
 
   const normalizedSteps = useMemo(() => normalizeRecipeSteps(activeRecipe?.steps || []), [activeRecipe]);
   const activeStep = normalizedSteps[currentStepIndex] || null;
-  const resolvedRecipeVideoUrl = useMemo(() => {
-    if (!activeRecipe) return "";
-    const mapped = recipeVideoMap[activeRecipe.name] || activeRecipe.videoUrl || "";
-    return normalizeYoutubeUrl(mapped);
-  }, [activeRecipe]);
 
   const handleOpenRecipe = (recipe) => {
     setActiveRecipe(recipe);
     setCurrentStepIndex(0);
-    setIsStepLocked(false);
   };
 
   const handleRecipeStepChange = (nextIndex) => {
     setCurrentStepIndex(nextIndex);
-    setIsStepLocked(false);
   };
 
   const handleCloseRecipe = () => {
     setActiveRecipe(null);
     setCurrentStepIndex(0);
-    setIsStepLocked(false);
   };
-
-  // 動態組裝當前步驟的 YouTube URL (透過 start 自動跳轉)
-  const currentVideoSrc = useMemo(() => {
-    if (!activeRecipe) return "";
-    const stepData = normalizedSteps[currentStepIndex] || normalizedSteps[0];
-    const baseUrl = resolvedRecipeVideoUrl;
-
-    if (!baseUrl) return "";
-
-    if (stepData && typeof stepData.start === "number") {
-      const endValue = Number.isFinite(stepData.end) ? stepData.end : null;
-      return buildYoutubeEmbedUrl(baseUrl, stepData.start, endValue);
-    }
-
-    return buildYoutubeEmbedUrl(baseUrl, 0, null);
-  }, [activeRecipe, currentStepIndex, normalizedSteps, resolvedRecipeVideoUrl]);
-
-  useEffect(() => {
-    if (!activeRecipe || !currentVideoSrc) {
-      setIsVideoLoading(false);
-      return undefined;
-    }
-
-    setIsVideoLoading(true);
-    const timer = window.setTimeout(() => setIsVideoLoading(false), 900);
-    return () => window.clearTimeout(timer);
-  }, [activeRecipe, currentVideoSrc]);
 
   return (
     <div className="app-shell" style={{ color: "#26384f", minHeight: "100vh", display: "flex", flexDirection: "column", fontFamily: "'M PLUS Rounded 1c', 'Noto Sans TC', 'PingFang TC', system-ui, sans-serif", WebkitFontSmoothing: "antialiased" }}>
@@ -2229,6 +2185,9 @@ export default function App() {
           
           <h1 style={{ fontSize: "2.15rem", fontWeight: "900", color: blueMarine, margin: 0, letterSpacing: "3px", lineHeight: 1.12 }}>鮮活</h1>
           <p style={{ color: orangeCook, fontSize: "0.68rem", fontWeight: "800", letterSpacing: "1.5px", marginTop: "8px", lineHeight: 1.4 }}>SMART FRESH LIFE · 智鮮生活</p>
+          <div style={{ display: "inline-flex", marginTop: "10px", padding: "5px 11px", borderRadius: "999px", backgroundColor: "#fff3e6", color: orangeCook, fontSize: "0.72rem", fontWeight: "800" }}>
+            免費體驗 · 購買海鮮可解鎖專屬影片教學（即將推出）
+          </div>
         </header>
 
         <div className="content-column" style={{ maxWidth: "520px", margin: "0 auto" }}>
@@ -2465,7 +2424,7 @@ export default function App() {
         <p style={{ fontSize: "0.75rem", color: "#95a5a6", margin: 0 }}>© 2026 鮮活 · 智鮮生活 SMART FRESH LIFE. All Rights Reserved.</p>
       </footer>
 
-      {/* 詳細抽屜彈窗：限動式步驟連動播放器 */}
+      {/* 詳細抽屜彈窗：分段文字食譜 */}
       <>
         {activeRecipe && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.78)", display: "flex", justifyContent: "center", alignItems: "flex-end", zIndex: 1100 }} onClick={() => setActiveRecipe(null)}>
@@ -2500,33 +2459,13 @@ export default function App() {
                   步驟 {currentStepIndex + 1} / {activeRecipe.steps.length}
                 </span>
               </div>
-              
-              {/* 分段連動影片播放器 */}
-              <div style={{ borderRadius: "16px", overflow: "hidden", position: "relative", width: "100%", paddingTop: "56.25%", backgroundColor: "#000", marginBottom: "12px", boxShadow: "0 4px 15px rgba(0,0,0,0.08)" }}>
-                {isVideoLoading && (
-                  <div style={{ position: "absolute", inset: 0, zIndex: 1, display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.7)", color: "#fff", fontWeight: "700", letterSpacing: "1px" }}>
-                    載入影片中…
-                  </div>
-                )}
 
-                <iframe
-                  key={currentVideoSrc}
-                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
-                  src={currentVideoSrc}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                  title={`${activeRecipe.name} - 步驟 ${currentStepIndex + 1}`}
-                />
+              <div aria-label="購買商品後可解鎖的影片教學" style={{ position: "relative", display: "flex", aspectRatio: "16 / 9", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "9px", marginBottom: "14px", padding: "20px", boxSizing: "border-box", overflow: "hidden", borderRadius: "16px", background: "linear-gradient(145deg, #26384f, #152333)", color: "#fff", textAlign: "center", boxShadow: "0 4px 15px rgba(0,0,0,0.12)" }}>
+                <i className="fa-solid fa-lock" aria-hidden="true" style={{ color: "#f0a36d", fontSize: "1.5rem" }}></i>
+                <strong style={{ fontSize: "1rem" }}>專屬私廚影片教學即將推出</strong>
+                <span style={{ maxWidth: "330px", fontSize: "0.82rem", lineHeight: 1.6, color: "rgba(255,255,255,.82)" }}>購買鮮活海鮮後，掃描包裝上的 QR Code，即可查看該品項的分段料理教學。</span>
+                <a href="https://lin.ee/7D61wiz" target="_blank" rel="noreferrer" style={{ marginTop: "2px", padding: "8px 14px", borderRadius: "999px", backgroundColor: orangeCook, color: "#fff", textDecoration: "none", fontSize: "0.8rem", fontWeight: "800" }}>了解鮮活海鮮</a>
               </div>
-
-              {/* 外部播放備用連結 */}
-              <a 
-                href={normalizeYoutubeUrl(resolvedRecipeVideoUrl).replace("/embed/", "/watch?v=")}
-                target="_blank" 
-                rel="noreferrer" 
-                style={{ display: "block", textAlign: "center", color: orangeCook, fontSize: "0.78rem", marginBottom: "14px", textDecoration: "underline", fontWeight: "600" }}>
-                若影片無法自動播放，請點此前往 YouTube 觀看全片
-              </a>
               
               {/* 當前動作大字卡 */}
               <div style={{ backgroundColor: bgWarm, padding: "18px", borderRadius: "16px", border: `1px solid #f0eae1`, marginBottom: "16px" }}>
@@ -2537,12 +2476,6 @@ export default function App() {
                   {activeStep?.text || ""}
                 </p>
               </div>
-
-              {isStepLocked && (
-                <div style={{ marginBottom: "14px", padding: "10px 12px", borderRadius: "12px", backgroundColor: "#fff7e6", color: orangeCook, border: "1px solid rgba(230,126,34,0.25)", fontSize: "0.82rem", fontWeight: "700" }}>
-                  這一段已結束，準備好後點擊下一步繼續。
-                </div>
-              )}
 
               {/* 上一步 / 下一步 廚房大按鈕 */}
               <div style={{ display: "grid", gridTemplateColumns: currentStepIndex > 0 ? "1fr 2fr" : "1fr", gap: "10px", marginBottom: "18px" }}>
@@ -2560,7 +2493,7 @@ export default function App() {
                     whileTap={{ scale: 0.96 }}
                     onClick={() => handleRecipeStepChange(Math.min(normalizedSteps.length - 1, currentStepIndex + 1))}
                     style={{ padding: "14px", backgroundColor: orangeCook, color: "#fff", border: "none", borderRadius: "14px", fontWeight: "800", cursor: "pointer", fontSize: "1rem", boxShadow: "0 4px 12px rgba(230, 126, 34, 0.3)" }}>
-                    {isStepLocked ? "繼續下一段 ▶" : "下一步動作 ▶"}
+                    下一步動作 ▶
                   </motion.button>
                 ) : (
                   <div style={{ textAlign: "center", padding: "12px", backgroundColor: "#e8f8f0", color: "#27ae60", borderRadius: "14px", fontWeight: "800", fontSize: "0.95rem" }}>

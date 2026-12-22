@@ -20,7 +20,7 @@ const recipesByFish = {
       name: "豆豉清蒸吳郭魚",
       ingredients: ["豆豉", "薑絲", "蔥絲", "醬油", "米酒"],
       nutrition: "甘甜下飯",
-      videoUrl: "https://www.youtube.com/embed/Bb_bcXc_xUs",
+      videoUrl: "https://www.youtube-nocookie.com/embed/MG14jhyidls",
       steps: [
         "1. 吳郭魚洗淨並擦乾。",
         "2. 魚身兩側劃刀。",
@@ -31,6 +31,19 @@ const recipesByFish = {
         "7. 水滾後放入蒸鍋，大火蒸約 12 分鐘。",
         "8. 出鍋後撒上蔥絲。",
         "9. 最後淋上一匙滾燙熱油即可。"
+      ]
+    },
+    {
+      name: "豆醬鹹水吳郭魚",
+      ingredients: ["蔥段", "大蒜", "辣椒", "九層塔", "烏醋", "香油", "白豆醬", "醬油膏", "糖", "白胡椒粉"],
+      nutrition: "清淡醬香、鮮美下飯",
+      videoUrl: "https://www.youtube-nocookie.com/embed/JUbbOrnfOlk",
+      steps: [
+        { text: "1. 鹹水吳郭魚去鱗、去鰓及內臟，洗淨擦乾；魚身兩側劃斜刀。蔥段 30g、蒜碎 30g、辣椒片 10g 切好，九層塔 20g 洗淨備用。", start: 42, end: 101 },
+        { text: "2. 炒鍋加入香油 1 大匙燒熱，放入蒜碎、辣椒片與蔥段炒出香氣，再放入整尾吳郭魚。", start: 101, end: 141 },
+        { text: "3. 加入白豆醬 2 大匙、醬油膏 2 小匙、糖 1 小匙及白胡椒粉 1 小匙；加適量清水，輕輕晃鍋讓醬汁混合並煮滾。", start: 141, end: 171 },
+        { text: "4. 蓋上鍋蓋，以中小火燜煮約 8 分鐘，讓魚肉熟透並吸收豆醬湯汁；避免用鍋鏟翻動魚身。", start: 171, end: 243 },
+        { text: "5. 開蓋確認魚肉熟透，放入九層塔 20g 並淋上烏醋 1 大匙，輕輕晃鍋使湯汁裹勻，盛盤即可。", start: 243, end: 273 },
       ]
     },
     {

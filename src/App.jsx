@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { recipeIngredientsWithAmount } from "./data/recipeIngredientsWithAmount";
 
 export function normalizeRecipeSteps(steps = []) {
   return steps.map((step, index) => {
@@ -23,11 +24,26 @@ export function normalizeRecipeSteps(steps = []) {
   });
 }
 
+export function buildRecipeVideoUrl(videoUrl, activeStep) {
+  const url = new URL(videoUrl);
+  url.searchParams.set("start", String(activeStep?.start ?? 0));
+  if (activeStep?.end != null) {
+    url.searchParams.set("end", String(activeStep.end));
+  } else {
+    url.searchParams.delete("end");
+  }
+  url.searchParams.set("autoplay", "1");
+  url.searchParams.set("rel", "0");
+  url.searchParams.set("playsinline", "1");
+  return url.toString();
+}
+
 // --- 食譜資料庫 ---
-const recipesByFish = {
+const recipeCatalogByFish = {
   "吳郭魚": [
     {
       name: "大蒜乾煎吳郭魚",
+      isShort: true,
       ingredients: ["大蒜", "黑胡椒", "檸檬"],
       nutrition: "外酥內嫩",
       videoUrl: "https://www.youtube-nocookie.com/embed/3CxfaB6fk6A",
@@ -42,7 +58,7 @@ const recipesByFish = {
       name: "豆豉清蒸吳郭魚",
       ingredients: ["豆豉", "薑絲", "蔥絲", "醬油", "米酒"],
       nutrition: "甘甜下飯",
-      videoUrl: "https://www.youtube.com/embed/Bb_bcXc_xUs",
+      videoUrl: "https://www.youtube-nocookie.com/embed/MG14jhyidls",
       steps: [
         "1. 吳郭魚洗淨並擦乾。",
         "2. 魚身兩側劃刀。",
@@ -53,6 +69,19 @@ const recipesByFish = {
         "7. 水滾後放入蒸鍋，大火蒸約 12 分鐘。",
         "8. 出鍋後撒上蔥絲。",
         "9. 最後淋上一匙滾燙熱油即可。"
+      ]
+    },
+    {
+      name: "豆醬鹹水吳郭魚",
+      ingredients: ["蔥段", "大蒜", "辣椒", "九層塔", "烏醋", "香油", "白豆醬", "醬油膏", "糖", "白胡椒粉"],
+      nutrition: "清淡醬香、鮮美下飯",
+      videoUrl: "https://www.youtube-nocookie.com/embed/JUbbOrnfOlk",
+      steps: [
+        { text: "1. 鹹水吳郭魚去鱗、去鰓及內臟，洗淨擦乾；魚身兩側劃斜刀。蔥段 30g、蒜碎 30g、辣椒片 10g 切好，九層塔 20g 洗淨備用。", start: 42, end: 101 },
+        { text: "2. 炒鍋加入香油 1 大匙燒熱，放入蒜碎、辣椒片與蔥段炒出香氣，再放入整尾吳郭魚。", start: 101, end: 141 },
+        { text: "3. 加入白豆醬 2 大匙、醬油膏 2 小匙、糖 1 小匙及白胡椒粉 1 小匙；加適量清水，輕輕晃鍋讓醬汁混合並煮滾。", start: 141, end: 171 },
+        { text: "4. 蓋上鍋蓋，以中小火燜煮約 8 分鐘，讓魚肉熟透並吸收豆醬湯汁；避免用鍋鏟翻動魚身。", start: 171, end: 243 },
+        { text: "5. 開蓋確認魚肉熟透，放入九層塔 20g 並淋上烏醋 1 大匙，輕輕晃鍋使湯汁裹勻，盛盤即可。", start: 243, end: 273 },
       ]
     },
     {
@@ -2047,6 +2076,32 @@ const recipesByFish = {
   ]
 };
 
+const recipeCatalogNames = new Set(
+  Object.values(recipeCatalogByFish).flat().map(recipe => recipe.name)
+);
+const recipesMissingIngredientAmounts = [...recipeCatalogNames].filter(
+  recipeName => !recipeIngredientsWithAmount[recipeName]
+);
+const unusedIngredientAmounts = Object.keys(recipeIngredientsWithAmount).filter(
+  recipeName => !recipeCatalogNames.has(recipeName)
+);
+
+if (recipesMissingIngredientAmounts.length || unusedIngredientAmounts.length) {
+  throw new Error(
+    `Recipe ingredient amounts do not match the recipe catalog. Missing: ${recipesMissingIngredientAmounts.join(", ")}. Unused: ${unusedIngredientAmounts.join(", ")}.`
+  );
+}
+
+const recipesByFish = Object.fromEntries(
+  Object.entries(recipeCatalogByFish).map(([fish, recipes]) => [
+    fish,
+    recipes.map(recipe => ({
+      ...recipe,
+      ingredientsWithAmount: recipeIngredientsWithAmount[recipe.name],
+    })),
+  ])
+);
+
 const fishList = Object.keys(recipesByFish);
 const orangeCook = "#c86f3d";
 const blueMarine = "#26384f";
@@ -2087,7 +2142,12 @@ export default function App() {
   const [selectedIngredients, setSelectedIngredients] = useState([]);
   const [activeRecipe, setActiveRecipe] = useState(null);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const [isIngredientsExpanded, setIsIngredientsExpanded] = useState(false);
+  const [isAllStepsExpanded, setIsAllStepsExpanded] = useState(false);
+  const [checkedIngredients, setCheckedIngredients] = useState([]);
   const [showBrandStory, setShowBrandStory] = useState(false);
+  const [toastMessage, setToastMessage] = useState("");
+  const footerResetClicksRef = useRef({ count: 0, startedAt: 0 });
 
   // 紀錄用戶已解鎖的海鮮清單 (從 localStorage 讀取)
   const [unlockedFishes, setUnlockedFishes] = useState(() => {
@@ -2104,6 +2164,24 @@ export default function App() {
     if (unlockedFishes.includes("ALL")) return true;
     return selectedFish ? unlockedFishes.includes(selectedFish) : false;
   }, [unlockedFishes, selectedFish]);
+
+  useEffect(() => {
+    if (!toastMessage) return undefined;
+    const timeoutId = window.setTimeout(() => setToastMessage(""), 2500);
+    return () => window.clearTimeout(timeoutId);
+  }, [toastMessage]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [step]);
+
+  useEffect(() => {
+    document.title = activeRecipe
+      ? `鮮活 · ${activeRecipe.name}`
+      : selectedFish
+        ? `鮮活 · ${selectedFish}專屬食譜`
+        : "鮮活 · 智鮮生活";
+  }, [activeRecipe, selectedFish]);
 
   // --- 手機掃碼 O2O 核心：網址參數自動驗證並鎖定海鮮 ---
   useEffect(() => {
@@ -2149,6 +2227,7 @@ export default function App() {
       if (hasChanged) {
         setUnlockedFishes(currentUnlocked);
         localStorage.setItem("smart_fresh_unlocked", JSON.stringify(currentUnlocked));
+        setToastMessage("驗證成功！已解鎖專屬影音教學");
       }
 
       // 2. 防外流：寫入權限後，立刻清除網址列上的 token 參數
@@ -2169,6 +2248,21 @@ export default function App() {
     if (!selectedFish) return [];
     return [...new Set((recipesByFish[selectedFish] || []).flatMap(r => r.ingredients))];
   }, [selectedFish]);
+
+  const availableIngredients = useMemo(() => {
+    const recipes = recipesByFish[selectedFish] || [];
+    if (selectedIngredients.length === 0) {
+      return new Set(allIngredientsOfFish);
+    }
+
+    const available = new Set(selectedIngredients);
+    recipes.forEach(recipe => {
+      if (selectedIngredients.every(ingredient => recipe.ingredients.includes(ingredient))) {
+        recipe.ingredients.forEach(ingredient => available.add(ingredient));
+      }
+    });
+    return available;
+  }, [selectedFish, selectedIngredients, allIngredientsOfFish]);
 
   // 當前選中海鮮的專屬常備辛香料
   const currentPantryConfig = useMemo(() => {
@@ -2211,7 +2305,19 @@ export default function App() {
   // 依海鮮專屬清單進行快捷全選
   const handleSelectCommon = () => {
     const availableCommon = currentPantryConfig.items.filter(item => allIngredientsOfFish.includes(item));
-    setSelectedIngredients(prev => [...new Set([...prev, ...availableCommon])]);
+    const recipes = recipesByFish[selectedFish] || [];
+    setSelectedIngredients(previous => {
+      const next = [...previous];
+      availableCommon.forEach(ingredient => {
+        if (next.includes(ingredient)) return;
+        const hasMatchingRecipe = recipes.some(recipe => (
+          next.every(selected => recipe.ingredients.includes(selected)) &&
+          recipe.ingredients.includes(ingredient)
+        ));
+        if (hasMatchingRecipe) next.push(ingredient);
+      });
+      return next;
+    });
   };
 
   const normalizedSteps = useMemo(() => normalizeRecipeSteps(activeRecipe?.steps || []), [activeRecipe]);
@@ -2220,6 +2326,9 @@ export default function App() {
   const handleOpenRecipe = (recipe) => {
     setActiveRecipe(recipe);
     setCurrentStepIndex(0);
+    setIsIngredientsExpanded(false);
+    setIsAllStepsExpanded(false);
+    setCheckedIngredients([]);
   };
 
   const handleRecipeStepChange = (nextIndex) => {
@@ -2229,10 +2338,45 @@ export default function App() {
   const handleCloseRecipe = () => {
     setActiveRecipe(null);
     setCurrentStepIndex(0);
+    setIsIngredientsExpanded(false);
+    setIsAllStepsExpanded(false);
+    setCheckedIngredients([]);
+  };
+
+  const handleFooterResetClick = () => {
+    const now = Date.now();
+    if (now - footerResetClicksRef.current.startedAt > 2000) {
+      footerResetClicksRef.current = { count: 0, startedAt: now };
+    }
+    footerResetClicksRef.current.count += 1;
+
+    if (footerResetClicksRef.current.count >= 5) {
+      footerResetClicksRef.current = { count: 0, startedAt: 0 };
+      localStorage.removeItem("smart_fresh_unlocked");
+      setUnlockedFishes([]);
+      setStep(1);
+      setToastMessage("已重置為免費體驗版");
+    }
   };
 
   return (
-    <div className="app-shell" style={{ color: "#26384f", minHeight: "100vh", display: "flex", flexDirection: "column", fontFamily: "'M PLUS Rounded 1c', 'Noto Sans TC', 'PingFang TC', system-ui, sans-serif", WebkitFontSmoothing: "antialiased" }}>
+    <div className="app-shell" style={{ color: "#26384f", minHeight: "100dvh", display: "flex", flexDirection: "column", fontFamily: "'M PLUS Rounded 1c', 'Noto Sans TC', 'PingFang TC', system-ui, sans-serif", WebkitFontSmoothing: "antialiased" }}>
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            key="app-toast"
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: -12, x: "-50%" }}
+            animate={{ opacity: 1, y: 0, x: "-50%" }}
+            exit={{ opacity: 0, y: -12, x: "-50%" }}
+            transition={{ duration: 0.2 }}
+            style={{ position: "fixed", top: "calc(env(safe-area-inset-top, 0px) + 14px)", left: "50%", zIndex: 2000, maxWidth: "calc(100vw - 32px)", padding: "11px 18px", borderRadius: "999px", backgroundColor: blueMarine, color: "#fff", boxShadow: "0 6px 20px rgba(0,0,0,0.18)", fontSize: "0.85rem", fontWeight: "700", textAlign: "center", pointerEvents: "none" }}
+          >
+            {toastMessage}
+          </motion.div>
+        )}
+      </AnimatePresence>
       
       <div className="app-main" style={{ padding: "20px 16px 60px 16px", flex: "1" }}>
         
@@ -2330,7 +2474,7 @@ export default function App() {
                 <div style={{ textAlign: "center", marginBottom: "16px" }}>
                   <h2 style={{ fontSize: "1.25rem", fontWeight: "800", color: blueMarine, margin: 0 }}>手邊或冰箱有什麼配料？</h2>
                   <p style={{ color: "#7f8c8d", fontSize: "0.85rem", marginTop: "5px" }}>
-                    可複選，系統將即時計算能做的料理
+                    可複選，自動為您篩選可搭配的料理
                     {selectedIngredients.length > 0 && (
                       <span style={{ marginLeft: "6px", color: orangeCook, fontWeight: "800" }}>· 已選 {selectedIngredients.length} 項</span>
                     )}
@@ -2347,24 +2491,27 @@ export default function App() {
                 </div>
 
                 {/* 配料標籤按鈕池 */}
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "9px", justifyContent: "center", marginBottom: "30px", maxHeight: "38vh", overflowY: "auto", padding: "4px" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "9px", justifyContent: "center", marginBottom: "30px", padding: "4px" }}>
                   {allIngredientsOfFish.map(ing => {
                     const isSelected = selectedIngredients.includes(ing);
+                    const isDisabled = !isSelected && !availableIngredients.has(ing);
                     return (
                       <motion.button 
-                        whileTap={{ scale: 0.94 }}
+                        whileTap={isDisabled ? undefined : { scale: 0.94 }}
                         key={ing} 
+                        disabled={isDisabled}
                         onClick={() => setSelectedIngredients(prev => isSelected ? prev.filter(i => i !== ing) : [...prev, ing])}
                         style={{ 
                           padding: "10px 18px", 
                           borderRadius: "14px", 
-                          border: isSelected ? `2px solid ${orangeCook}` : "1px solid #eae7e1", 
+                          border: isDisabled ? "1px dashed #dcd7ce" : isSelected ? `2px solid ${orangeCook}` : "1px solid #eae7e1",
                           fontWeight: "600", 
                           fontSize: "0.95rem",
-                          cursor: "pointer", 
-                          backgroundColor: isSelected ? orangeCook : "#fff", 
-                          color: isSelected ? "#fff" : "#555", 
-                          boxShadow: isSelected ? "0 4px 10px rgba(230, 126, 34, 0.3)" : "0 2px 6px rgba(0,0,0,0.02)",
+                          cursor: isDisabled ? "not-allowed" : "pointer",
+                          backgroundColor: isDisabled ? "#f4f2ee" : isSelected ? orangeCook : "#fff",
+                          color: isDisabled ? "#b8b2a7" : isSelected ? "#fff" : "#555",
+                          opacity: isDisabled ? 0.6 : 1,
+                          boxShadow: isDisabled ? "none" : isSelected ? "0 4px 10px rgba(230, 126, 34, 0.3)" : "0 2px 6px rgba(0,0,0,0.02)",
                           transition: "background-color 0.15s ease"
                         }}>
                         {isSelected && <i className="fa-solid fa-check" style={{ marginRight: "6px", fontSize: "0.8rem" }}></i>}
@@ -2375,31 +2522,38 @@ export default function App() {
                 </div>
 
                 {/* 查看推薦食譜大按鈕 */}
-                <motion.button 
-                  whileTap={{ scale: 0.98 }} 
-                  onClick={() => setStep(3)} 
-                  style={{ 
-                    width: "100%", 
-                    padding: "16px", 
-                    borderRadius: "16px", 
-                    backgroundColor: blueMarine, 
-                    color: "#fff", 
-                    border: "none", 
-                    fontSize: "1.05rem", 
-                    fontWeight: "bold", 
-                    cursor: "pointer", 
-                    boxShadow: "0 6px 18px rgba(44, 62, 80, 0.25)",
-                    display: "flex",
-                    justifyContent: "center",
-                    alignItems: "center",
-                    gap: "8px"
-                  }}>
-                  <span>查看推薦食譜</span>
-                  <span style={{ backgroundColor: orangeCook, padding: "2px 8px", borderRadius: "10px", fontSize: "0.85rem" }}>
-                    {scoredRecipes.length} 道
-                  </span>
-                  <span>➔</span>
-                </motion.button>
+                <div style={{ position: "sticky", bottom: 0, zIndex: 20, margin: "0 -16px", padding: "12px 16px calc(16px + env(safe-area-inset-bottom))", backgroundColor: bgWarm, boxShadow: "0 -8px 20px rgba(38, 56, 79, 0.08)" }}>
+                  <motion.button
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => setStep(3)}
+                    style={{
+                      position: "sticky",
+                      bottom: "16px",
+                      width: "100%",
+                      maxWidth: "520px",
+                      margin: "0 auto",
+                      padding: "16px",
+                      borderRadius: "16px",
+                      backgroundColor: blueMarine,
+                      color: "#fff",
+                      border: "none",
+                      fontSize: "1.05rem",
+                      fontWeight: "bold",
+                      cursor: "pointer",
+                      boxShadow: "0 6px 18px rgba(44, 62, 80, 0.25)",
+                      display: "flex",
+                      justifyContent: "center",
+                      alignItems: "center",
+                      gap: "8px"
+                    }}
+                  >
+                    <span>查看推薦食譜</span>
+                    <span style={{ backgroundColor: orangeCook, padding: "2px 8px", borderRadius: "10px", fontSize: "0.85rem" }}>
+                      {scoredRecipes.length} 道
+                    </span>
+                    <span>➔</span>
+                  </motion.button>
+                </div>
               </motion.div>
             )}
 
@@ -2443,6 +2597,10 @@ export default function App() {
                             {r.isPerfect && selectedIngredients.length > 0 && (
                               <span style={{ fontSize: "0.68rem", backgroundColor: "#e8f8f0", color: "#218a56", padding: "3px 8px", borderRadius: "999px", fontWeight: "800" }}><i className="fa-solid fa-check" style={{ marginRight: "4px" }}></i>食材全備</span>
                             )}
+                            <span style={{ fontSize: "0.68rem", backgroundColor: isPaidUser ? "#e8f8f0" : "#fff3e6", color: isPaidUser ? "#218a56" : orangeCook, padding: "3px 8px", borderRadius: "999px", fontWeight: "800" }}>
+                              <i className={`fa-solid ${isPaidUser ? "fa-circle-play" : "fa-lock"}`} aria-hidden="true" style={{ marginRight: "4px" }}></i>
+                              {isPaidUser ? "含影片教學" : "掃碼解鎖影片"}
+                            </span>
                           </div>
                           
                           <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "8px" }}>
@@ -2496,12 +2654,17 @@ export default function App() {
         </div>
         
         <div className="social-links">
-           <a className="social-link" href="https://www.facebook.com/profile.php?id=61576506302352" target="_blank" rel="noreferrer" aria-label="Facebook"><i className="fa-brands fa-facebook"></i></a>
-           <a className="social-link" href="https://www.instagram.com/zhixian.life/" target="_blank" rel="noreferrer" aria-label="Instagram"><i className="fa-brands fa-instagram"></i></a>
+           <a className="social-link" href="https://www.facebook.com/share/1Fdp1Yd6qP/?mibextid=wwXIfr" target="_blank" rel="noreferrer" aria-label="Facebook"><i className="fa-brands fa-facebook"></i></a>
+           <a className="social-link" href="https://www.instagram.com/aisea.food?evlk=MWhwNWZ5ZnppMDl0cQ%3D%3D&utm_source=qr" target="_blank" rel="noreferrer" aria-label="Instagram"><i className="fa-brands fa-instagram"></i></a>
            <a className="social-link" href="https://lin.ee/7D61wiz" target="_blank" rel="noreferrer" aria-label="LINE 官方帳號"><i className="fa-brands fa-line"></i></a>
         </div>
         
-        <p style={{ fontSize: "0.75rem", color: "#95a5a6", margin: 0 }}>© 2026 鮮活 · 智鮮生活 SMART FRESH LIFE. All Rights Reserved.</p>
+        <p
+          onClick={handleFooterResetClick}
+          style={{ fontSize: "0.75rem", color: "#95a5a6", margin: 0, WebkitUserSelect: "none", userSelect: "none" }}
+        >
+          © 2026 鮮活 · 智鮮生活 SMART FRESH LIFE. All Rights Reserved.
+        </p>
       </footer>
 
       {/* 詳細抽屜彈窗：分段文字與影片食譜 */}
@@ -2519,7 +2682,7 @@ export default function App() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 28, stiffness: 220 }}
-              style={{ backgroundColor: "#fff", padding: "20px 20px 36px 20px", borderTopLeftRadius: "28px", borderTopRightRadius: "28px", width: "100%", maxWidth: "520px", maxHeight: "92vh", overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}
+              style={{ backgroundColor: "#fff", padding: "20px 20px calc(28px + env(safe-area-inset-bottom))", borderTopLeftRadius: "28px", borderTopRightRadius: "28px", width: "100%", maxWidth: "520px", maxHeight: "92vh", overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}
               onClick={e => e.stopPropagation()}
             >
               <div onClick={handleCloseRecipe} style={{ width: "100%", padding: "4px 0 14px", cursor: "pointer", display: "flex", justifyContent: "center" }}>
@@ -2553,12 +2716,12 @@ export default function App() {
 
               {/* 雙模式影片區：付費看分段影片，免費看鎖頭導購 */}
               {isPaidUser ? (
-                <div style={{ position: "relative", aspectRatio: activeRecipe.name === "大蒜乾煎吳郭魚" ? "9 / 16" : "16 / 9", maxHeight: activeRecipe.name === "大蒜乾煎吳郭魚" ? "520px" : "none", margin: activeRecipe.name === "大蒜乾煎吳郭魚" ? "0 auto 14px" : "0 0 14px", borderRadius: "16px", overflow: "hidden", backgroundColor: "#000", boxShadow: "0 4px 15px rgba(0,0,0,0.12)" }}>
+                <div style={{ position: "relative", aspectRatio: activeRecipe.isShort ? "9 / 16" : "16 / 9", maxHeight: activeRecipe.isShort ? "520px" : "none", margin: activeRecipe.isShort ? "0 auto 14px" : "0 0 14px", borderRadius: "16px", overflow: "hidden", backgroundColor: "#000", boxShadow: "0 4px 15px rgba(0,0,0,0.12)" }}>
                   <iframe
                     key={`${activeRecipe.name}-${currentStepIndex}`}
                     width="100%"
                     height="100%"
-                    src={`${activeRecipe.videoUrl}?start=${activeStep?.start || 0}&end=${activeStep?.end || ""}&autoplay=1&rel=0`}
+                    src={buildRecipeVideoUrl(activeRecipe.videoUrl, activeStep)}
                     title={activeRecipe.name}
                     frameBorder="0"
                     referrerPolicy="strict-origin-when-cross-origin"
@@ -2579,6 +2742,73 @@ export default function App() {
                 </div>
               )}
 
+              <section
+                aria-label="準備材料（2～3 人份）"
+                style={{ backgroundColor: "#fff", border: "1px solid #efeae2", borderRadius: "16px", padding: "14px", marginBottom: "14px" }}
+              >
+                <button
+                  type="button"
+                  aria-expanded={isIngredientsExpanded}
+                  aria-controls="recipe-ingredients-list"
+                  onClick={() => setIsIngredientsExpanded(expanded => !expanded)}
+                  style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", padding: 0, border: "none", background: "transparent", color: blueMarine, fontFamily: "inherit", textAlign: "left", cursor: "pointer" }}
+                >
+                  <span style={{ fontSize: "1rem", fontWeight: "800" }}>
+                    準備材料（2～3 人份）
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    style={{ display: "inline-block", color: orangeCook, fontSize: "0.8rem", transition: "transform 0.2s ease", transform: isIngredientsExpanded ? "rotate(180deg)" : "rotate(0deg)" }}
+                  >
+                    ▼
+                  </span>
+                </button>
+                <motion.div
+                  id="recipe-ingredients-list"
+                  aria-hidden={!isIngredientsExpanded}
+                  initial={false}
+                  animate={{
+                    height: isIngredientsExpanded ? "auto" : 0,
+                    opacity: isIngredientsExpanded ? 1 : 0,
+                    marginTop: isIngredientsExpanded ? 10 : 0,
+                  }}
+                  transition={{ duration: 0.22, ease: "easeInOut" }}
+                  style={{ overflow: "hidden", willChange: "height, opacity" }}
+                >
+                  <ul
+                    style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))", gap: "8px", listStyle: "none", margin: 0, padding: 0 }}
+                  >
+                    {activeRecipe.ingredientsWithAmount.map((ingredient, index) => (
+                      <li
+                        key={`${activeRecipe.name}-amount-${index}`}
+                        style={{ backgroundColor: bgWarm, borderRadius: "10px", color: blueMarine, fontSize: "0.82rem", lineHeight: 1.5, overflowWrap: "anywhere" }}
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={checkedIngredients.includes(index)}
+                          tabIndex={isIngredientsExpanded ? 0 : -1}
+                          onClick={() => setCheckedIngredients(previous => (
+                            previous.includes(index)
+                              ? previous.filter(checkedIndex => checkedIndex !== index)
+                              : [...previous, index]
+                          ))}
+                          style={{ width: "100%", display: "flex", alignItems: "center", gap: "8px", padding: "9px 10px", border: "none", borderRadius: "10px", background: "transparent", color: "inherit", fontFamily: "inherit", fontSize: "inherit", lineHeight: "inherit", textAlign: "left", cursor: "pointer" }}
+                        >
+                          <i
+                            className={`fa-solid ${checkedIngredients.includes(index) ? "fa-circle-check" : "fa-circle"}`}
+                            aria-hidden="true"
+                            style={{ flexShrink: 0, color: checkedIngredients.includes(index) ? orangeCook : "#c9c3b9" }}
+                          />
+                          <span style={{ textDecoration: checkedIngredients.includes(index) ? "line-through" : "none", opacity: checkedIngredients.includes(index) ? 0.6 : 1 }}>
+                            {ingredient}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </motion.div>
+              </section>
+
               {/* 當前動作大字卡 */}
               <div style={{ backgroundColor: bgWarm, padding: "18px", borderRadius: "16px", border: `1px solid #f0eae1`, marginBottom: "16px" }}>
                 <div style={{ fontSize: "0.78rem", color: orangeCook, fontWeight: "800", letterSpacing: "1px", marginBottom: "6px" }}>
@@ -2588,6 +2818,48 @@ export default function App() {
                   {activeStep?.text || ""}
                 </p>
               </div>
+
+              <section style={{ border: "1px solid #efeae2", borderRadius: "14px", padding: "12px", marginBottom: "16px", backgroundColor: "#fff" }}>
+                <button
+                  type="button"
+                  aria-expanded={isAllStepsExpanded}
+                  aria-controls="recipe-all-steps"
+                  onClick={() => setIsAllStepsExpanded(expanded => !expanded)}
+                  style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", padding: 0, border: "none", background: "transparent", color: blueMarine, fontFamily: "inherit", textAlign: "left", cursor: "pointer", fontWeight: "800" }}
+                >
+                  <span>查看全部步驟（{normalizedSteps.length}）</span>
+                  <span aria-hidden="true" style={{ color: orangeCook, fontSize: "0.8rem", transition: "transform 0.2s ease", transform: isAllStepsExpanded ? "rotate(180deg)" : "rotate(0deg)" }}>▼</span>
+                </button>
+                <motion.div
+                  id="recipe-all-steps"
+                  aria-hidden={!isAllStepsExpanded}
+                  initial={false}
+                  animate={{
+                    height: isAllStepsExpanded ? "auto" : 0,
+                    opacity: isAllStepsExpanded ? 1 : 0,
+                    marginTop: isAllStepsExpanded ? 10 : 0,
+                  }}
+                  transition={{ duration: 0.22, ease: "easeInOut" }}
+                  style={{ overflow: "hidden" }}
+                >
+                  <ol style={{ display: "grid", gap: "7px", listStyle: "none", margin: 0, padding: 0 }}>
+                    {normalizedSteps.map((recipeStep, index) => (
+                      <li key={`${activeRecipe.name}-step-${index}`}>
+                        <button
+                          type="button"
+                          aria-current={index === currentStepIndex ? "step" : undefined}
+                          tabIndex={isAllStepsExpanded ? 0 : -1}
+                          onClick={() => handleRecipeStepChange(index)}
+                          style={{ width: "100%", display: "flex", alignItems: "flex-start", gap: "10px", padding: "10px", border: `1px solid ${index === currentStepIndex ? "#f0c29f" : "#efeae2"}`, borderRadius: "10px", backgroundColor: index === currentStepIndex ? "#fff3e6" : "#fff", color: blueMarine, fontFamily: "inherit", textAlign: "left", cursor: "pointer", fontSize: "0.85rem", lineHeight: 1.5 }}
+                        >
+                          <span style={{ flex: "0 0 22px", color: orangeCook, fontWeight: "800" }}>{index + 1}.</span>
+                          <span>{recipeStep.text}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                </motion.div>
+              </section>
 
               {/* 上一步 / 下一步 廚房大按鈕 */}
               <div style={{ display: "grid", gridTemplateColumns: currentStepIndex > 0 ? "1fr 2fr" : "1fr", gap: "10px", marginBottom: "18px" }}>
@@ -2625,9 +2897,9 @@ export default function App() {
                 <motion.button
                   whileTap={{ scale: 0.98 }}
                   onClick={() => {
-                    const igUsername = "zhixian.life";
+                    const igUsername = "aisea.food";
                     const appUrl = `instagram://user?username=${igUsername}`;
-                    const webUrl = `https://www.instagram.com/${igUsername}/`;
+                    const webUrl = "https://www.instagram.com/aisea.food?evlk=MWhwNWZ5ZnppMDl0cQ%3D%3D&utm_source=qr";
                     const now = Date.now();
                     window.location.href = appUrl;
                     setTimeout(() => {

@@ -2176,12 +2176,12 @@ export default function App() {
   }, [step]);
 
   useEffect(() => {
-    document.title = activeRecipe
-      ? `鮮活 · ${activeRecipe.name}`
-      : selectedFish
-        ? `鮮活 · ${selectedFish}專屬食譜`
-        : "鮮活 · 智鮮生活";
-  }, [activeRecipe, selectedFish]);
+    document.title = step === 1 || !selectedFish
+      ? "鮮活專屬食譜"
+      : activeRecipe
+        ? `鮮活 · ${activeRecipe.name}`
+        : `鮮活 · ${selectedFish}專屬食譜`;
+  }, [activeRecipe, selectedFish, step]);
 
   // --- 手機掃碼 O2O 核心：網址參數自動驗證並鎖定海鮮 ---
   useEffect(() => {
@@ -2461,7 +2461,7 @@ export default function App() {
                 </div>
 
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-                  <button onClick={() => setStep(1)} style={{ background: "none", border: "none", color: orangeCook, fontWeight: "bold", cursor: "pointer", fontSize: "0.95rem", display: "flex", alignItems: "center", gap: "6px" }}>
+                  <button onClick={() => { setSelectedFish(null); setStep(1); }} style={{ background: "none", border: "none", color: orangeCook, fontWeight: "bold", cursor: "pointer", fontSize: "0.95rem", display: "flex", alignItems: "center", gap: "6px" }}>
                     <i className="fa-solid fa-arrow-left"></i> 重選海鮮 ({selectedFish})
                   </button>
                   {selectedIngredients.length > 0 && (

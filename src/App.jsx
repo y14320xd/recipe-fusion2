@@ -30,7 +30,7 @@ const recipesByFish = {
       name: "大蒜乾煎吳郭魚",
       ingredients: ["大蒜", "黑胡椒", "檸檬"],
       nutrition: "外酥內嫩",
-      videoUrl: "https://www.youtube.com/embed/9bg13eDqIGE",
+      videoUrl: "https://www.youtube-nocookie.com/embed/3CxfaB6fk6A",
       steps: [
         { text: "1. 吳郭魚去鱗、去內臟後洗淨擦乾，魚身劃刀抹鹽與黑胡椒醃10分鐘。", start: 0, end: 18 },
         { text: "2. 中小火熱鍋下油，將魚兩面各煎約 5 分鐘至金黃酥脆。", start: 19, end: 45 },
@@ -435,7 +435,7 @@ const recipesByFish = {
       nutrition: "黑椒惹味",
       videoUrl: "https://www.youtube.com/embed/9bg13eDqIGE",
       steps: [
-        "1. 吳郭魚 Linux 魚去骨取菲力。",
+        "1. 吳郭魚去骨取菲力。",
         "2. 魚片擦乾並撒少量鹽。",
         "3. 平底鍋加油將魚片煎熟。",
         "4. 魚片取出備用。",
@@ -1214,7 +1214,7 @@ const recipesByFish = {
         "2. 表面抹少量鹽。",
         "3. 輕拍太白粉。",
         "4. 平底鍋加油。",
-        "5. 魚片 Linux 兩面煎至焦脆。",
+        "5. 魚片兩面煎至焦脆。",
         "6. 將多餘油脂倒出。",
         "7. 加入蒜末與辣椒碎爆香。",
         "8. 放回魚片並撒椒鹽粉。",
@@ -2072,6 +2072,15 @@ const commonPantryByFish = {
   }
 };
 
+// --- 掃碼解鎖 Token 設定 ---
+const VALID_TOKENS = {
+  "吳郭魚": "FRESH_TILAPIA_2026",
+  "鮭魚": "FRESH_SALMON_2026",
+  "鱸魚": "FRESH_BASS_2026",
+  "白蝦": "FRESH_SHRIMP_2026",
+  "ALL": "VIP2026" // 專題報告 Demo 用萬用測試碼，一掃解鎖全部
+};
+
 export default function App() {
   const [step, setStep] = useState(1);
   const [selectedFish, setSelectedFish] = useState(null);
@@ -2080,7 +2089,23 @@ export default function App() {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [showBrandStory, setShowBrandStory] = useState(false);
 
-  // --- 手機掃碼 O2O 核心：網址參數自動鎖定海鮮 ---
+  // 紀錄用戶已解鎖的海鮮清單 (從 localStorage 讀取)
+  const [unlockedFishes, setUnlockedFishes] = useState(() => {
+    try {
+      const saved = localStorage.getItem("smart_fresh_unlocked");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // 判斷當前選中的海鮮是否已付費解鎖
+  const isPaidUser = useMemo(() => {
+    if (unlockedFishes.includes("ALL")) return true;
+    return selectedFish ? unlockedFishes.includes(selectedFish) : false;
+  }, [unlockedFishes, selectedFish]);
+
+  // --- 手機掃碼 O2O 核心：網址參數自動驗證並鎖定海鮮 ---
   useEffect(() => {
     document.body.style.margin = "0";
     document.body.style.backgroundColor = bgWarm;
@@ -2094,9 +2119,46 @@ export default function App() {
       document.head.appendChild(link);
     }
 
-    // 支援直接掃碼 URL 參數 (例如 ?fish=吳郭魚 或 ?fish=白蝦)
     const urlParams = new URLSearchParams(window.location.search);
     const fishParam = urlParams.get("fish");
+    const tokenParam = urlParams.get("token");
+
+    // 1. 驗證 QR Code 帶入的 token
+    if (tokenParam) {
+      let currentUnlocked = [];
+      try {
+        const saved = localStorage.getItem("smart_fresh_unlocked");
+        currentUnlocked = saved ? JSON.parse(saved) : [];
+      } catch {
+        currentUnlocked = [];
+      }
+
+      let hasChanged = false;
+      if (tokenParam === VALID_TOKENS.ALL && !currentUnlocked.includes("ALL")) {
+        currentUnlocked.push("ALL");
+        hasChanged = true;
+      } else if (
+        fishParam &&
+        VALID_TOKENS[fishParam] === tokenParam &&
+        !currentUnlocked.includes(fishParam)
+      ) {
+        currentUnlocked.push(fishParam);
+        hasChanged = true;
+      }
+
+      if (hasChanged) {
+        setUnlockedFishes(currentUnlocked);
+        localStorage.setItem("smart_fresh_unlocked", JSON.stringify(currentUnlocked));
+      }
+
+      // 2. 防外流：寫入權限後，立刻清除網址列上的 token 參數
+      const cleanUrl = fishParam
+        ? `${window.location.pathname}?fish=${encodeURIComponent(fishParam)}`
+        : window.location.pathname;
+      window.history.replaceState({}, document.title, cleanUrl);
+    }
+
+    // 3. 自動鎖定海鮮並跳到第 2 步
     if (fishParam && recipesByFish[fishParam]) {
       setSelectedFish(fishParam);
       setStep(2);
@@ -2185,8 +2247,26 @@ export default function App() {
           
           <h1 style={{ fontSize: "2.15rem", fontWeight: "900", color: blueMarine, margin: 0, letterSpacing: "3px", lineHeight: 1.12 }}>鮮活</h1>
           <p style={{ color: orangeCook, fontSize: "0.68rem", fontWeight: "800", letterSpacing: "1.5px", marginTop: "8px", lineHeight: 1.4 }}>SMART FRESH LIFE · 智鮮生活</p>
-          <div style={{ display: "inline-flex", marginTop: "10px", padding: "5px 11px", borderRadius: "999px", backgroundColor: "#fff3e6", color: orangeCook, fontSize: "0.72rem", fontWeight: "800" }}>
-            免費體驗 · 購買海鮮可解鎖專屬影片教學（即將推出）
+          <div style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "6px",
+            marginTop: "10px",
+            padding: "5px 12px",
+            borderRadius: "999px",
+            backgroundColor: isPaidUser ? "#e8f8f0" : "#fff3e6",
+            color: isPaidUser ? "#218a56" : orangeCook,
+            fontSize: "0.72rem",
+            fontWeight: "800"
+          }}>
+            {isPaidUser ? (
+              <>
+                <i className="fa-solid fa-crown"></i>
+                <span>已驗證鮮活買家 · {selectedFish ? `${selectedFish}專屬影音已解鎖` : "全品項影音已解鎖"}</span>
+              </>
+            ) : (
+              <span>免費體驗版 · 購買海鮮掃碼可解鎖專屬分段影片教學</span>
+            )}
           </div>
         </header>
 
@@ -2424,13 +2504,24 @@ export default function App() {
         <p style={{ fontSize: "0.75rem", color: "#95a5a6", margin: 0 }}>© 2026 鮮活 · 智鮮生活 SMART FRESH LIFE. All Rights Reserved.</p>
       </footer>
 
-      {/* 詳細抽屜彈窗：分段文字食譜 */}
-      <>
+      {/* 詳細抽屜彈窗：分段文字與影片食譜 */}
+      <AnimatePresence>
         {activeRecipe && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.78)", display: "flex", justifyContent: "center", alignItems: "flex-end", zIndex: 1100 }} onClick={() => setActiveRecipe(null)}>
-            <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", damping: 28, stiffness: 220 }} 
-              style={{ backgroundColor: "#fff", padding: "20px 20px 36px 20px", borderTopLeftRadius: "28px", borderTopRightRadius: "28px", width: "100%", maxWidth: "520px", maxHeight: "92vh", overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }} onClick={e => e.stopPropagation()}>
-              
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.78)", display: "flex", justifyContent: "center", alignItems: "flex-end", zIndex: 1100 }}
+            onClick={handleCloseRecipe}
+          >
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", damping: 28, stiffness: 220 }}
+              style={{ backgroundColor: "#fff", padding: "20px 20px 36px 20px", borderTopLeftRadius: "28px", borderTopRightRadius: "28px", width: "100%", maxWidth: "520px", maxHeight: "92vh", overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch" }}
+              onClick={e => e.stopPropagation()}
+            >
               <div onClick={handleCloseRecipe} style={{ width: "100%", padding: "4px 0 14px", cursor: "pointer", display: "flex", justifyContent: "center" }}>
                 <div style={{ width: "42px", height: "5px", backgroundColor: "#e2e2e2", borderRadius: "10px" }}></div>
               </div>
@@ -2438,13 +2529,13 @@ export default function App() {
               {/* IG 限動分段進度條 */}
               <div style={{ display: "flex", gap: "4px", marginBottom: "14px" }}>
                 {normalizedSteps.map((_, idx) => (
-                  <div 
-                    key={idx} 
+                  <div
+                    key={idx}
                     onClick={() => handleRecipeStepChange(idx)}
-                    style={{ 
-                      flex: 1, 
-                      height: "4px", 
-                      borderRadius: "2px", 
+                    style={{
+                      flex: 1,
+                      height: "4px",
+                      borderRadius: "2px",
                       backgroundColor: idx === currentStepIndex ? orangeCook : idx < currentStepIndex ? blueMarine : "#e0e0e0",
                       cursor: "pointer",
                       transition: "all 0.25s ease"
@@ -2452,7 +2543,7 @@ export default function App() {
                   />
                 ))}
               </div>
-              
+
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "12px" }}>
                 <h2 style={{ fontSize: "1.3rem", color: blueMarine, margin: 0, fontWeight: "800" }}>{activeRecipe.name}</h2>
                 <span style={{ fontSize: "0.85rem", color: orangeCook, fontWeight: "700" }}>
@@ -2460,13 +2551,34 @@ export default function App() {
                 </span>
               </div>
 
-              <div aria-label="購買商品後可解鎖的影片教學" style={{ position: "relative", display: "flex", aspectRatio: "16 / 9", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "9px", marginBottom: "14px", padding: "20px", boxSizing: "border-box", overflow: "hidden", borderRadius: "16px", background: "linear-gradient(145deg, #26384f, #152333)", color: "#fff", textAlign: "center", boxShadow: "0 4px 15px rgba(0,0,0,0.12)" }}>
-                <i className="fa-solid fa-lock" aria-hidden="true" style={{ color: "#f0a36d", fontSize: "1.5rem" }}></i>
-                <strong style={{ fontSize: "1rem" }}>專屬私廚影片教學即將推出</strong>
-                <span style={{ maxWidth: "330px", fontSize: "0.82rem", lineHeight: 1.6, color: "rgba(255,255,255,.82)" }}>購買鮮活海鮮後，掃描包裝上的 QR Code，即可查看該品項的分段料理教學。</span>
-                <a href="https://lin.ee/7D61wiz" target="_blank" rel="noreferrer" style={{ marginTop: "2px", padding: "8px 14px", borderRadius: "999px", backgroundColor: orangeCook, color: "#fff", textDecoration: "none", fontSize: "0.8rem", fontWeight: "800" }}>了解鮮活海鮮</a>
-              </div>
-              
+              {/* 雙模式影片區：付費看分段影片，免費看鎖頭導購 */}
+              {isPaidUser ? (
+                <div style={{ position: "relative", aspectRatio: activeRecipe.name === "大蒜乾煎吳郭魚" ? "9 / 16" : "16 / 9", maxHeight: activeRecipe.name === "大蒜乾煎吳郭魚" ? "520px" : "none", margin: activeRecipe.name === "大蒜乾煎吳郭魚" ? "0 auto 14px" : "0 0 14px", borderRadius: "16px", overflow: "hidden", backgroundColor: "#000", boxShadow: "0 4px 15px rgba(0,0,0,0.12)" }}>
+                  <iframe
+                    key={`${activeRecipe.name}-${currentStepIndex}`}
+                    width="100%"
+                    height="100%"
+                    src={`${activeRecipe.videoUrl}?start=${activeStep?.start || 0}&end=${activeStep?.end || ""}&autoplay=1&rel=0`}
+                    title={activeRecipe.name}
+                    frameBorder="0"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                </div>
+              ) : (
+                <div aria-label="購買商品後可解鎖的影片教學" style={{ position: "relative", display: "flex", aspectRatio: "16 / 9", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "9px", marginBottom: "14px", padding: "20px", boxSizing: "border-box", overflow: "hidden", borderRadius: "16px", background: "linear-gradient(145deg, #26384f, #152333)", color: "#fff", textAlign: "center", boxShadow: "0 4px 15px rgba(0,0,0,0.12)" }}>
+                  <i className="fa-solid fa-lock" aria-hidden="true" style={{ color: "#f0a36d", fontSize: "1.5rem" }}></i>
+                  <strong style={{ fontSize: "1rem" }}>購買鮮活【{selectedFish}】解鎖分段影片</strong>
+                  <span style={{ maxWidth: "330px", fontSize: "0.82rem", lineHeight: 1.6, color: "rgba(255,255,255,.82)" }}>
+                    掃描實體包裝上的專屬 QR Code，即可查看該品項的分段料理教學。
+                  </span>
+                  <a href="https://lin.ee/7D61wiz" target="_blank" rel="noreferrer" style={{ marginTop: "2px", padding: "8px 16px", borderRadius: "999px", backgroundColor: orangeCook, color: "#fff", textDecoration: "none", fontSize: "0.8rem", fontWeight: "800" }}>
+                    了解鮮活海鮮 ➔
+                  </a>
+                </div>
+              )}
+
               {/* 當前動作大字卡 */}
               <div style={{ backgroundColor: bgWarm, padding: "18px", borderRadius: "16px", border: `1px solid #f0eae1`, marginBottom: "16px" }}>
                 <div style={{ fontSize: "0.78rem", color: orangeCook, fontWeight: "800", letterSpacing: "1px", marginBottom: "6px" }}>
@@ -2480,19 +2592,21 @@ export default function App() {
               {/* 上一步 / 下一步 廚房大按鈕 */}
               <div style={{ display: "grid", gridTemplateColumns: currentStepIndex > 0 ? "1fr 2fr" : "1fr", gap: "10px", marginBottom: "18px" }}>
                 {currentStepIndex > 0 && (
-                  <motion.button 
+                  <motion.button
                     whileTap={{ scale: 0.96 }}
                     onClick={() => handleRecipeStepChange(Math.max(0, currentStepIndex - 1))}
-                    style={{ padding: "14px", backgroundColor: "#f1f2f6", color: blueMarine, border: "none", borderRadius: "14px", fontWeight: "700", cursor: "pointer", fontSize: "0.95rem" }}>
+                    style={{ padding: "14px", backgroundColor: "#f1f2f6", color: blueMarine, border: "none", borderRadius: "14px", fontWeight: "700", cursor: "pointer", fontSize: "0.95rem" }}
+                  >
                     ◀ 上一步
                   </motion.button>
                 )}
 
                 {currentStepIndex < normalizedSteps.length - 1 ? (
-                  <motion.button 
+                  <motion.button
                     whileTap={{ scale: 0.96 }}
                     onClick={() => handleRecipeStepChange(Math.min(normalizedSteps.length - 1, currentStepIndex + 1))}
-                    style={{ padding: "14px", backgroundColor: orangeCook, color: "#fff", border: "none", borderRadius: "14px", fontWeight: "800", cursor: "pointer", fontSize: "1rem", boxShadow: "0 4px 12px rgba(230, 126, 34, 0.3)" }}>
+                    style={{ padding: "14px", backgroundColor: orangeCook, color: "#fff", border: "none", borderRadius: "14px", fontWeight: "800", cursor: "pointer", fontSize: "1rem", boxShadow: "0 4px 12px rgba(230, 126, 34, 0.3)" }}
+                  >
                     下一步動作 ▶
                   </motion.button>
                 ) : (
@@ -2501,15 +2615,15 @@ export default function App() {
                   </div>
                 )}
               </div>
-              
+
               {/* 客服與 Instagram 分享按鈕 */}
               <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                 <motion.button whileTap={{ scale: 0.98 }} onClick={() => window.open(`https://lin.ee/7D61wiz`)} style={{ width: "100%", padding: "13px", backgroundColor: "#00b900", color: "#fff", border: "none", borderRadius: "14px", fontWeight: "bold", cursor: "pointer", fontSize: "0.9rem" }}>
                   加入鮮活 Line 官方客服
                 </motion.button>
-                
-                <motion.button 
-                  whileTap={{ scale: 0.98 }} 
+
+                <motion.button
+                  whileTap={{ scale: 0.98 }}
                   onClick={() => {
                     const igUsername = "zhixian.life";
                     const appUrl = `instagram://user?username=${igUsername}`;
@@ -2521,25 +2635,26 @@ export default function App() {
                         window.open(webUrl, "_blank");
                       }
                     }, 600);
-                  }} 
-                  style={{ 
-                    width: "100%", 
-                    padding: "13px", 
-                    background: "linear-gradient(45deg, #f09433, #bc1888)", 
-                    color: "#fff", 
-                    border: "none", 
-                    borderRadius: "14px", 
-                    fontWeight: "bold", 
-                    cursor: "pointer", 
-                    fontSize: "0.9rem" 
-                  }}>
+                  }}
+                  style={{
+                    width: "100%",
+                    padding: "13px",
+                    background: "linear-gradient(45deg, #f09433, #bc1888)",
+                    color: "#fff",
+                    border: "none",
+                    borderRadius: "14px",
+                    fontWeight: "bold",
+                    cursor: "pointer",
+                    fontSize: "0.9rem"
+                  }}
+                >
                   拍照分享標記 IG 領 $50 折價券
                 </motion.button>
               </div>
             </motion.div>
           </motion.div>
         )}
-      </>
+      </AnimatePresence>
 
       {/* 品牌故事彈窗 */}
       <AnimatePresence>

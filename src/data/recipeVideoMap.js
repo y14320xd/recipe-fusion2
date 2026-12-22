@@ -1,5 +1,5 @@
 export const recipeVideoMap = {
-  "大蒜乾煎吳郭魚": "https://www.youtube.com/watch?v=hhC2wey93Wk",
+  "大蒜乾煎吳郭魚": "https://www.youtube-nocookie.com/embed/3CxfaB6fk6A",
   "豆豉清蒸吳郭魚": "https://www.youtube.com/watch?v=cg5-a8RasrM",
   "泰式酸辣吳郭魚": "https://www.youtube.com/watch?v=PDDX0VIxsr4",
   "味噌吳郭魚湯": "https://www.youtube.com/watch?v=8TeH2iu7b6A",

@@ -8,7 +8,7 @@ const recipesByFish = {
       name: "大蒜乾煎吳郭魚",
       ingredients: ["大蒜", "黑胡椒", "檸檬"],
       nutrition: "外酥內嫩",
-      videoUrl: "https://www.youtube.com/embed/9bg13eDqIGE",
+      videoUrl: "https://www.youtube-nocookie.com/embed/3CxfaB6fk6A",
       steps: [
         { text: "1. 吳郭魚去鱗、去內臟後洗淨擦乾，魚身劃刀抹鹽與黑胡椒醃10分鐘。", start: 0, end: 18 },
         { text: "2. 中小火熱鍋下油，將魚兩面各煎約 5 分鐘至金黃酥脆。", start: 19, end: 45 },
